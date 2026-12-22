@@ -49,7 +49,9 @@
   #zones.off{opacity:0;pointer-events:none;transform:translateX(-12px)}
   #zones h3{margin:10px 8px 4px;font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--ink2);font-weight:700}
   #zones h3:first-child{margin-top:2px}
-  #zones .it{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:10px;cursor:pointer}
+  button:focus-visible{outline:3px solid #3f7d00;outline-offset:2px}
+  #zones.off{visibility:hidden}
+  #zones .it{width:100%;text-align:left;box-sizing:border-box;display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:10px;cursor:pointer}
   #zones .it:hover,#zones .it.hl{background:rgba(126,198,47,.18)}
   #zones .it.on{background:#7ec62f;color:#102006}
   #zones .it b{flex:0 0 22px;height:22px;border-radius:50%;background:#7ec62f;color:#102006;font-size:11px;display:flex;align-items:center;justify-content:center}
@@ -70,17 +72,22 @@
   #arrows button:hover{background:rgba(126,198,47,.25)}
   #count{font-size:13px;min-width:78px;text-align:center;color:var(--ink2)}
   #legal{justify-self:end;font-size:11px;color:var(--ink2);text-align:right;max-width:300px;line-height:1.35}
-  #load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#bdb6ad;color:#1c1c1e;font-size:15px;letter-spacing:.06em;transition:opacity .8s;z-index:9}
+  #load{position:absolute;inset:0;padding:24px;text-align:center;display:flex;align-items:center;justify-content:center;background:#bdb6ad;color:#1c1c1e;font-size:15px;letter-spacing:.06em;transition:opacity .8s;z-index:9}
   #load.done{opacity:0;pointer-events:none}
   @media(max-width:760px){
     #top{padding:16px;grid-template-columns:1fr 1fr}#brand{grid-row:1;grid-column:1}
     #top nav{display:none}#top .r{gap:18px}
     #zones{top:64px;left:12px;width:210px}
-    #card{left:12px;right:12px;top:auto;bottom:96px;width:auto}
-    #bot{padding:16px 14px;grid-template-columns:auto 1fr}#legal{display:none}
+    #card{left:12px;right:12px;top:auto;bottom:128px;width:auto}
+    #bot{padding:16px 14px;grid-template-columns:auto 1fr;row-gap:10px}#legal{grid-column:1/-1;grid-row:2;justify-self:center;text-align:center;font-size:10.5px;max-width:340px}
     #arrows{justify-self:end}
   }
 </style>
+<script>
+/* si el 3D no carga, se dice en vez de dejar «Cargando el hotel…» para siempre */
+function falla3D(t){if(!window.__listo)document.getElementById('load').textContent=t}
+addEventListener('error',e=>{if(/webgl/i.test(e.message||''))falla3D('Este navegador no puede mostrar gráficos 3D (WebGL). Prueba con otro.')});
+</script>
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -125,7 +132,7 @@
 </footer>
 <div id="load">Cargando el hotel…</div>
 
-<script type="module">
+<script type="module" onerror="falla3D('No se ha podido cargar el hotel. Comprueba la conexión y recarga la página.')">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
@@ -156,13 +163,21 @@ scene.background=DAY.clone();
 scene.fog=new THREE.Fog(DAY.clone(),130,280);
 
 const camera=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,.5,700);
-const HOME_P=new THREE.Vector3(58,32,62), HOME_T=new THREE.Vector3(0,4,0);
+const HOME_T=new THREE.Vector3(0,4,0), HOME_P=new THREE.Vector3();
+/* en pantallas estrechas se abre el ángulo y se aleja la cámara para que el hotel quepa entero */
+function fitCamera(){
+  const a=innerWidth/innerHeight,k=Math.max(1,Math.min(1.5,1.15/a));
+  camera.aspect=a;camera.fov=a<1?44:32;camera.updateProjectionMatrix();
+  HOME_P.set(58,32,62).multiplyScalar(a<1?k:Math.max(1,1.25/a));
+  scene.fog.near=a<1?190:130;scene.fog.far=a<1?360:280;
+}
+fitCamera();
 camera.position.copy(HOME_P);
 
 const controls=new OrbitControls(camera,canvas);
 controls.target.copy(HOME_T);
 controls.enableDamping=true;controls.dampingFactor=.07;
-controls.minDistance=8;controls.maxDistance=150;
+controls.minDistance=8;controls.maxDistance=170;
 controls.maxPolarAngle=Math.PI*.485;
 controls.autoRotate=true;controls.autoRotateSpeed=.55;
 
@@ -384,13 +399,13 @@ const labels=$('#labels'),zones=$('#zones');
 let curSpot=0;
 const groups=[['Recorrido',[1,2,3,4,5,6]],['Habitaciones',[7]],['Fachada',[8,9]]];
 SPOTS.forEach(s=>{
-  const el=document.createElement('div');el.className='hs '+s.g;
+  const el=document.createElement('button');el.type='button';el.tabIndex=-1;el.setAttribute('aria-hidden','true');el.className='hs '+s.g;
   el.innerHTML=`<span class="num">${s.id}</span><span class="tip">${s.t}</span>`;
   el.addEventListener('click',()=>focus(s.id));labels.appendChild(el);s.el=el;s.v=new THREE.Vector3(...s.p);
 });
 groups.forEach(([name,ids])=>{
   const h=document.createElement('h3');h.textContent=name;zones.appendChild(h);
-  ids.forEach(id=>{const s=SPOTS[id-1];const it=document.createElement('div');it.className='it '+s.g;it.innerHTML=`<b>${s.id}</b>${s.t}`;
+  ids.forEach(id=>{const s=SPOTS[id-1];const it=document.createElement('button');it.type='button';it.className='it '+s.g;it.innerHTML=`<b>${s.id}</b>${s.t}`;
     it.addEventListener('click',()=>focus(id));it.addEventListener('mouseenter',()=>s.el.classList.add('hl'));it.addEventListener('mouseleave',()=>s.el.classList.remove('hl'));zones.appendChild(it);s.item=it;});
 });
 
@@ -469,11 +484,12 @@ function applyNightSafe(k){
 }
 applyNightSafe(0);
 requestAnimationFrame(frame);
-setTimeout(()=>$('#load').classList.add('done'),600);
+window.__listo=true;
+requestAnimationFrame(()=>requestAnimationFrame(()=>$('#load').classList.add('done')));
 
 addEventListener('resize',()=>{
   renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);
-  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  fitCamera();if(!curSpot&&!tw)camera.position.setLength(HOME_P.length());
 });
 window.__hotel={focus,home,camera,controls};
 </script>
